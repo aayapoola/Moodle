@@ -10,6 +10,7 @@ Usage:
 """
 
 import json
+import re
 import time
 import signal
 import logging
@@ -40,21 +41,50 @@ logger = logging.getLogger("agent")
 STATE_FILE = Path(__file__).parent / "processed_ids.json"
 
 
+def _max_processed_ids() -> int:
+    """Return a safe upper bound for in-memory processed IDs."""
+    try:
+        value = int(getattr(config, "MAX_PROCESSED_IDS", 5000))
+    except (TypeError, ValueError):
+        value = 5000
+    return max(100, value)
+
+
+def _bounded_processed_ids(ids: set[int]) -> set[int]:
+    """Keep only the newest IDs by numeric order to cap memory usage."""
+    cap = _max_processed_ids()
+    if len(ids) <= cap:
+        return ids
+    return set(sorted(ids)[-cap:])
+
+
 def load_processed_ids() -> set:
     """Load the set of already-processed prompt entry IDs from disk."""
     if STATE_FILE.exists():
         try:
             data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
-            return set(data)
-        except (json.JSONDecodeError, TypeError):
+            if not isinstance(data, list):
+                return set()
+
+            parsed = set()
+            for item in data:
+                if isinstance(item, int):
+                    parsed.add(item)
+                elif isinstance(item, str) and item.isdigit():
+                    parsed.add(int(item))
+
+            return _bounded_processed_ids(parsed)
+        except (json.JSONDecodeError, TypeError, ValueError):
             return set()
     return set()
 
 
 def save_processed_ids(ids: set):
     """Persist the set of processed IDs."""
+    bounded_ids = _bounded_processed_ids(set(ids))
     STATE_FILE.write_text(
-        json.dumps(sorted(ids), indent=2), encoding="utf-8"
+        json.dumps(sorted(bounded_ids), separators=(",", ":")),
+        encoding="utf-8",
     )
 
 
@@ -74,6 +104,8 @@ class LLMBridgeAgent:
          d. Mark the prompt as processed
     """
 
+    _RESPONSE_ID_RE = re.compile(r"\[LLMR#(\d+)\]")
+
     def __init__(self):
         config.validate()
 
@@ -85,6 +117,13 @@ class LLMBridgeAgent:
         self.llm = LLMClient(api_key=config.GROQ_API_KEY)
         self.processed_ids = load_processed_ids()
         self._running = True
+
+    def _record_processed_id(self, prompt_id: int) -> None:
+        """Persist processed IDs while keeping a fixed upper bound."""
+        self.processed_ids.add(prompt_id)
+        if len(self.processed_ids) > _max_processed_ids():
+            self.processed_ids = _bounded_processed_ids(self.processed_ids)
+        save_processed_ids(self.processed_ids)
 
     # ── Prompt / Response Identification ──────────────────────────────
 
@@ -155,9 +194,8 @@ class LLMBridgeAgent:
         We extract 142 as the "already answered" prompt ID.
         """
         answered = set()
-        import re
         for e in entries:
-            m = re.match(r'\[LLMR#(\d+)\]', self._entry_title(e).strip())
+            m = self._RESPONSE_ID_RE.match(self._entry_title(e).strip())
             if m:
                 answered.add(int(m.group(1)))
         return answered
@@ -237,8 +275,7 @@ class LLMBridgeAgent:
                 block_region="content",
             )
             if response_block_id is not None:
-                self.processed_ids.add(prompt_id)
-                save_processed_ids(self.processed_ids)
+                self._record_processed_id(prompt_id)
                 logger.info(
                     "Posted response block #%s for prompt block #%d",
                     response_block_id,

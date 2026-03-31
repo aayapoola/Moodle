@@ -40,14 +40,19 @@ class LLMClient:
     def generate_response(self, prompt: str) -> str:
         """Send *prompt* to Groq and return the response text."""
         try:
-            response = self._client.chat.completions.create(
-                model=self._model,
-                messages=[
+            request_args = {
+                "model": self._model,
+                "messages": [
                     {"role": "system", "content": _SYSTEM_PROMPT},
                     {"role": "user", "content": prompt},
                 ],
-                temperature=0.7,
-                max_tokens=4096,
+                "temperature": 0.7,
+            }
+            if config.GROQ_MAX_TOKENS is not None:
+                request_args["max_tokens"] = config.GROQ_MAX_TOKENS
+
+            response = self._client.chat.completions.create(
+                **request_args,
             )
             text = response.choices[0].message.content or ""
             if text:

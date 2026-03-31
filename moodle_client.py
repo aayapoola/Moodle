@@ -25,7 +25,7 @@ logger = logging.getLogger("moodle")
 
 # ── Data Model ────────────────────────────────────────────────────────
 
-@dataclass
+@dataclass(slots=True)
 class BlogEntry:
     """Represents a single Moodle blog entry."""
     entry_id: int
@@ -36,7 +36,7 @@ class BlogEntry:
     raw_html: str = ""
 
 
-@dataclass
+@dataclass(slots=True)
 class TextBlock:
     """Represents a dashboard HTML/Text block instance."""
     block_id: int
@@ -59,10 +59,17 @@ class MoodleClient:
             - Create new blog entries
     """
 
-    def __init__(self, base_url: str, username: str, password: str):
+    def __init__(
+        self,
+        base_url: str,
+        username: str,
+        password: str,
+        capture_raw_html: bool = False,
+    ):
         self.base_url = base_url.rstrip("/")
         self.username = username
         self.password = password
+        self.capture_raw_html = capture_raw_html
 
         self.session = requests.Session()
         self.session.verify = False  # LMS uses untrusted SSL cert
@@ -400,27 +407,36 @@ class MoodleClient:
     def _parse_dashboard_text_blocks(self, html: str) -> List[TextBlock]:
         """Parse dashboard HTML/Text blocks from /my/ HTML."""
         soup = BeautifulSoup(html, "html.parser")
-        blocks: List[TextBlock] = []
-        seen_ids = set()
+        try:
+            blocks: List[TextBlock] = []
+            seen_ids = set()
 
-        containers = soup.find_all(["section", "div"], attrs={"data-block": "html"})
-        if not containers:
-            containers = soup.find_all(["section", "div"], class_=re.compile(r"block_html", re.I))
+            containers = soup.find_all(["section", "div"], attrs={"data-block": "html"})
+            if not containers:
+                containers = soup.find_all(["section", "div"], class_=re.compile(r"block_html", re.I))
 
-        for container in containers:
-            block = self._parse_single_text_block(container)
-            if not block:
-                continue
-            if block.block_id in seen_ids:
-                continue
-            seen_ids.add(block.block_id)
-            blocks.append(block)
+            for container in containers:
+                block = self._parse_single_text_block(
+                    container,
+                    include_raw_html=self.capture_raw_html,
+                )
+                if not block:
+                    continue
+                if block.block_id in seen_ids:
+                    continue
+                seen_ids.add(block.block_id)
+                blocks.append(block)
 
-        logger.debug("Parsed %d dashboard text block(s)", len(blocks))
-        return blocks
+            logger.debug("Parsed %d dashboard text block(s)", len(blocks))
+            return blocks
+        finally:
+            soup.decompose()
 
     @staticmethod
-    def _parse_single_text_block(container) -> Optional[TextBlock]:
+    def _parse_single_text_block(
+        container,
+        include_raw_html: bool = False,
+    ) -> Optional[TextBlock]:
         """Parse one dashboard text block from its HTML container."""
         block_id = None
         block_region = ""
@@ -468,7 +484,7 @@ class MoodleClient:
             title=title,
             body=body,
             block_region=block_region,
-            raw_html=str(container),
+            raw_html=str(container) if include_raw_html else "",
         )
 
     # ── Reading Blog Entries ──────────────────────────────────────────
@@ -661,31 +677,40 @@ class MoodleClient:
         CSS selector patterns.
         """
         soup = BeautifulSoup(html, "html.parser")
-        entries: List[BlogEntry] = []
+        try:
+            entries: List[BlogEntry] = []
 
-        # Strategy 1: Modern Moodle 4.x — <article> or <div> with class 'blog_entry'
-        containers = soup.find_all(["article", "div"], class_=re.compile(r"blog.?entry", re.I))
+            # Strategy 1: Modern Moodle 4.x - <article> or <div> with class 'blog_entry'
+            containers = soup.find_all(["article", "div"], class_=re.compile(r"blog.?entry", re.I))
 
-        if not containers:
-            # Strategy 2: look for any element with id starting with 'entry-' or 'b'
-            containers = soup.find_all(id=re.compile(r'^(entry-|b)\d+'))
+            if not containers:
+                # Strategy 2: look for any element with id starting with 'entry-' or 'b'
+                containers = soup.find_all(id=re.compile(r'^(entry-|b)\d+'))
 
-        if not containers:
-            # Strategy 3: look for the blog post listing wrapper
-            wrapper = soup.find(class_=re.compile(r"blog.?posts", re.I))
-            if wrapper:
-                containers = wrapper.find_all(["article", "div"], recursive=False)
+            if not containers:
+                # Strategy 3: look for the blog post listing wrapper
+                wrapper = soup.find(class_=re.compile(r"blog.?posts", re.I))
+                if wrapper:
+                    containers = wrapper.find_all(["article", "div"], recursive=False)
 
-        for container in containers:
-            entry = self._parse_single_entry(container)
-            if entry:
-                entries.append(entry)
+            for container in containers:
+                entry = self._parse_single_entry(
+                    container,
+                    include_raw_html=self.capture_raw_html,
+                )
+                if entry:
+                    entries.append(entry)
 
-        logger.debug("Parsed %d blog entries", len(entries))
-        return entries
+            logger.debug("Parsed %d blog entries", len(entries))
+            return entries
+        finally:
+            soup.decompose()
 
     @staticmethod
-    def _parse_single_entry(container) -> Optional[BlogEntry]:
+    def _parse_single_entry(
+        container,
+        include_raw_html: bool = False,
+    ) -> Optional[BlogEntry]:
         """Parse a single blog entry from its HTML container."""
         # ── Extract entry ID ──
         entry_id = None
@@ -779,5 +804,5 @@ class MoodleClient:
             body=body,
             author=author,
             timestamp=timestamp,
-            raw_html=str(container),
+            raw_html=str(container) if include_raw_html else "",
         )

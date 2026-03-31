@@ -69,14 +69,16 @@ python agent.py
 
 ## Configuration
 
-| Variable          | Default                  | Description                                   |
-| ----------------- | ------------------------ | --------------------------------------------- |
-| `MOODLE_URL`      | `https://lms.vitc.ac.in` | Your Moodle LMS URL                           |
-| `MOODLE_USERNAME` | —                        | LMS login username                            |
-| `MOODLE_PASSWORD` | —                        | LMS login password                            |
-| `GROQ_API_KEY`    | —                        | Groq API key                                  |
-| `POLL_INTERVAL`   | `30`                     | Seconds between scans                         |
-| `PUBLISH_STATE`   | `draft`                  | Legacy blog-mode setting (not used for text blocks) |
+| Variable            | Default                  | Description                                         |
+| ------------------- | ------------------------ | --------------------------------------------------- |
+| `MOODLE_URL`        | `https://lms.vitc.ac.in` | Your Moodle LMS URL                                 |
+| `MOODLE_USERNAME`   | —                        | LMS login username                                  |
+| `MOODLE_PASSWORD`   | —                        | LMS login password                                  |
+| `GROQ_API_KEY`      | —                        | Groq API key                                        |
+| `GROQ_MAX_TOKENS`   | unset                    | Optional cap on response size from the LLM          |
+| `POLL_INTERVAL`     | `30`                     | Seconds between scans                               |
+| `PUBLISH_STATE`     | `draft`                  | Legacy blog-mode setting (not used for text blocks) |
+| `MAX_PROCESSED_IDS` | `5000`                   | Upper bound for in-memory processed prompt IDs      |
 
 ## FastAPI HTTP Service
 

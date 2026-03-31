@@ -5,6 +5,7 @@ Reads settings from .env file or environment variables.
 
 import os
 import sys
+from typing import Optional
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -16,11 +17,14 @@ MOODLE_PASSWORD = os.getenv("MOODLE_PASSWORD")
 
 # ── LLM (Groq) Settings ─────────────────────────────────────────────
 GROQ_API_KEY   = os.getenv("GROQ_API_KEY")
+_groq_max_tokens = os.getenv("GROQ_MAX_TOKENS", "").strip()
+GROQ_MAX_TOKENS: Optional[int] = int(_groq_max_tokens) if _groq_max_tokens else None
 
 # ── Agent Behaviour ──────────────────────────────────────────────────
 POLL_INTERVAL  = int(os.getenv("POLL_INTERVAL", "30"))   # seconds
 # Default to 'draft' so responses are visible only to yourself
 PUBLISH_STATE  = os.getenv("PUBLISH_STATE", "draft")     # site | public | draft
+MAX_PROCESSED_IDS = int(os.getenv("MAX_PROCESSED_IDS", "5000"))
 
 # ── Markers ──────────────────────────────────────────────────────────
 PROMPT_MARKER   = "[LLMQ]"   # prefix for user prompts
