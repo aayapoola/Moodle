@@ -6,3 +6,5 @@ venv/
 processed_ids.json
 *.log
 *.html
+test_html.py
+.vscode/
