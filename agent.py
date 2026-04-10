@@ -166,6 +166,18 @@ class LLMBridgeAgent:
         return LLMBridgeAgent._entry_title(entry).strip().startswith(config.RESPONSE_MARKER)
 
     @staticmethod
+    def _clean_prompt_text(text: str) -> str:
+        """Clean extracted text to plain text format before sending to LLM."""
+        if not text:
+            return ""
+        # Unescape HTML entities
+        text = html.unescape(text)
+        # Normalize whitespace: replace multiple spaces/newlines with single space
+        text = re.sub(r'\s+', ' ', text)
+        # Strip leading/trailing whitespace
+        return text.strip()
+
+    @staticmethod
     def extract_prompt_text(entry: TextBlock) -> str:
         """
         Get the actual question text from a prompt block.
@@ -241,6 +253,7 @@ class LLMBridgeAgent:
         """Process a single prompt: get LLM response and post it back."""
         prompt_id = self._entry_id(prompt_entry)
         prompt_text = self.extract_prompt_text(prompt_entry)
+        prompt_text = self._clean_prompt_text(prompt_text)
         logger.info(
             "Processing prompt block #%d: %.80s...",
             prompt_id,
